@@ -196,10 +196,6 @@ The data comes from NIU's cloud, which your scooter's onboard computer (ECU) rep
 
 Other models should work too, but some fields may be named differently. Reports and pull requests for other models are welcome.
 
-## Acknowledgements
-
-- Endpoint research by the NIU community, including [bonnee/niu-app-api](https://github.com/bonnee/niu-app-api).
-
 ## Author
 
 Made by **kevoroid**: [https://kevoroid.github.io/](https://kevoroid.github.io/)
