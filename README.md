@@ -15,9 +15,10 @@ It comes in two versions with the same features:
 
 - 🔐 **Login once.** The session is saved locally (readable only by you) and you're logged in again automatically when the token expires.
 - 🌍 **EU and US / Global servers**, selectable in the menu.
+- 👤 **Account profile:** nickname, name, email, mobile, user ID (from the login response).
 - 🛵 **Scooter details:** model, frame number (VIN), owner status, supported features.
 - 📡 **Live status:** online, ignition, alarm, charging, battery %, range, speed, GPS position (with a Google Maps link), signal strength, last trip.
-- 🔋 **Battery details and health:** charge, cycles, temperature, grade, fault list, health records. Supports one or two batteries.
+- 🔋 **Battery details and health:** charge, cycles, temperature, grade, fault list, health records. Shows each slot's state: battery connected, installed but not connected, empty slot, or no second slot at all.
 - 📈 **Odometer and daily riding stats.**
 - 🗺️ **Recent trips:** start and end time, duration, distance, average speed, battery used.
 - 🔔 **Notifications** from NIU.
@@ -27,7 +28,7 @@ It comes in two versions with the same features:
 ## Example
 
 ```
-OpenNIU CLI v1.3  by kevoroid · https://kevoroid.github.io/
+OpenNIU CLI v1.4  by kevoroid · https://kevoroid.github.io/
 server=EU (Frankfurt)  scooter=My NQiX
 
 Live status — My NQiX
@@ -37,6 +38,8 @@ Live status — My NQiX
   Alarm armed           yes
   Charging              no
   Battery A             82 %
+  Battery B             empty (no battery installed, slot available)
+  Dual battery          supported, 1 battery installed
   Est. range            54 km
   ECU backup battery    100 %
   GPS signal            4
@@ -85,7 +88,7 @@ On first run you'll be asked to:
 
 | Key | Option | What it shows |
 |---|---|---|
-| `1` | List scooters / select SN | Scooters on your account; pick the active one |
+| `1` | Account & scooters / select SN | Your NIU profile and the scooters on your account; pick the active one |
 | `2` | Scooter details & features | Model, frame number / VIN, owner status, date added, features |
 | `3` | Live status | Online, ignition, alarm, charging, battery %, range, speed, GPS, last trip |
 | `4` | Battery details | Charge, cycles, temperature, grade, battery ID |
@@ -148,7 +151,7 @@ All settings are optional environment variables:
 
 Both scripts share one session file: **`~/.config/niu/session.json`**.
 
-- It contains the access token, its expiry time, the selected scooter's serial number and name, and the chosen server.
+- It contains the access token, its expiry time, your account profile from the login response, the selected scooter's serial number and name, and the chosen server.
 - **Your password is never saved.** It's only used to log in, sent as an MD5 hash as the official app does.
 - The file is readable only by your user account (`chmod 600`).
 - Log out with `x`, or delete the file to reset everything.
@@ -161,6 +164,8 @@ Both scripts share one session file: **`~/.config/niu/session.json`**.
 | `1131` | Token invalid or expired | Handled automatically; or use `l` to log in again |
 | `1304 此操作需车主权限` | This operation needs owner permission | Check **You are owner** in option `2`; some data is only available to the scooter's owner |
 | `HTTP 404, non-JSON` | The endpoint doesn't exist (anymore) on this server | Run with `NIU_DEBUG=1` and open an issue |
+| Option `1` says "No profile saved yet" | Your session is from before v1.4 | Log in again with `l` |
+| Battery shows "installed, not connected" | The battery is removed, or the scooter was asleep at its last report | Check again after riding or charging |
 | An option shows nothing | Your model uses different field names | Press `v` to show all fields, or use option `0` |
 
 Debug example:
