@@ -30,7 +30,7 @@
 set -uo pipefail
 
 APP_ID="niu_ktdrr960"
-VERSION="1.3"
+VERSION="1.4"
 # App-like User-Agent used as a retry for endpoints that reject unknown clients (override: NIU_APP_UA)
 APP_UA="${NIU_APP_UA:-manager/4.10.4 (android; Pixel 7 14);lang=en-US;clientIdentifier=Overseas;timezone=Europe/Berlin;model=Pixel 7;deviceName=Pixel 7;ostype=android}"
 AUTHOR="kevoroid"
@@ -65,6 +65,21 @@ def d: if . == null or . == "" then "-" else tostring end;
 def rows: .[] | select(.[1] != null and .[1] != "") | map(tostring) | @tsv;
 def flat: paths(scalars) as $p | [($p | map(tostring) | join(".")), (getpath($p) | tostring)] | @tsv;
 def items: if type == "array" then . elif type == "object" then (.items // .list // []) else [] end;
+def num0: (. // 0) | tostring | (tonumber? // 0);
+def slotstate: if type != "object" then "absent"
+  else (.isConnected == true or .isConnected == 1 or .isConnected == "1" or .isConnected == "true") as $c
+  | (((.bmsId // "") | tostring | length) > 0 or $c or ((.batteryCharging | num0) > 0)
+     or (((.gradeBattery // "") | tostring | length) > 0)) as $i
+  | (.isConnected == false or .isConnected == 0 or .isConnected == "0" or .isConnected == "false") as $off
+  | if ($i | not) then "empty" elif $off then "disconnected" else "ok" end end;
+def slottext($k): (.batteries[$k]) as $b | ($b | slotstate) as $s |
+  if $s == "absent" then (if $k == "compartmentB" then "not supported (no 2nd slot reported)" else "not reported" end)
+  elif $s == "empty" then "empty (no battery installed, slot available)"
+  elif $s == "disconnected" then "installed, not connected" + (if ($b.batteryCharging | num0) > 0 then " (last \($b.batteryCharging) %)" else "" end)
+  else "\($b.batteryCharging) %" end;
+def batrows: [ ["Battery A", slottext("compartmentA")], ["Battery B", slottext("compartmentB")],
+  ["Dual battery", ((.batteries.compartmentB | slotstate) as $s
+    | if $s == "absent" then "no" elif $s == "empty" then "supported, 1 battery installed" else "yes, 2 batteries installed" end)] ];
 '
 
 print_rows() { # stdin: label<TAB>value
@@ -98,7 +113,7 @@ apply_region() {
 }
 
 set_region() { # set_region eu|us [quiet]
-  if [ "$1" != "$REGION" ]; then TOKEN=""; EXPIRES=0; SN=""; SNAME=""; fi  # tokens are per server
+  if [ "$1" != "$REGION" ]; then TOKEN=""; EXPIRES=0; SN=""; SNAME=""; NIU_USER_JSON="{}"; fi  # tokens are per server
   REGION=$1; apply_region; save_session
   [ "${2:-}" = quiet ] || ok "Server: $(region_label)  ($ACCOUNT_BASE | $API_BASE)"
 }
@@ -114,7 +129,7 @@ choose_region() {
 }
 
 # ---------- session ----------
-TOKEN=""; EXPIRES=0; SN=""; SNAME=""
+TOKEN=""; EXPIRES=0; SN=""; SNAME=""; NIU_USER_JSON="{}"
 
 load_session() {
   [ -f "$CACHE" ] || return 0
@@ -122,6 +137,7 @@ load_session() {
   EXPIRES=$(jq -r '.expires // 0' "$CACHE" 2>/dev/null)
   SN=$(jq -r '.sn // ""' "$CACHE" 2>/dev/null)
   SNAME=$(jq -r '.name // ""' "$CACHE" 2>/dev/null)
+  NIU_USER_JSON=$(jq -c '.user // {}' "$CACHE" 2>/dev/null || echo '{}')
   REGION=$(jq -r '.region // ""' "$CACHE" 2>/dev/null)
 }
 
@@ -129,7 +145,8 @@ save_session() {
   mkdir -p "$(dirname "$CACHE")"
   ( umask 077
     jq -n --arg t "$TOKEN" --argjson e "${EXPIRES:-0}" --arg s "$SN" --arg n "$SNAME" --arg r "$REGION" \
-      '{access_token:$t, expires:$e, sn:$s, name:$n, region:$r}' > "$CACHE" )
+      --argjson u "${NIU_USER_JSON:-{\}}" \
+      '{access_token:$t, expires:$e, sn:$s, name:$n, region:$r, user:$u}' > "$CACHE" )
 }
 
 md5hex() {
@@ -160,6 +177,7 @@ login() {
     return 1
   fi
   TOKEN=$(jq -r '.data.token.access_token' <<<"$resp")
+  NIU_USER_JSON=$(jq -c '.data.user // {}' <<<"$resp")
   exp=$(jq -r '.data.token.token_expires_in // 0 | floor' <<<"$resp")
   now=$(date +%s)
   if [ "$exp" -lt 1000000000 ]; then EXPIRES=$((now + exp)); else EXPIRES=$exp; fi
@@ -232,9 +250,32 @@ fetch_scooters() { # v5 list first, fall back to the older motoinfo/list (result
   api POST "motoinfo/list" -d masterOnly=0
 }
 
+print_profile() {
+  local out
+  header "Account ($(region_label))"
+  out=$(jq -r "$JQH"'
+    def pos(s): if . == null or . == "" or . == 0 or . == "0" then null else "\(.) \(s)" end;
+    [ ["User ID",      (.user_id // .uid)],
+      ["Nickname",     (.nick_name // .nickname)],
+      ["Real name",    (.real_name // .realname)],
+      ["Last name",    .last_name],
+      ["Email",        (.email // (.emails[0].address? // null))],
+      ["Mobile",       .mobile],
+      ["Country code", ((.country_code // .countryCode) | if . == null or . == "" then null else "+\(.)" end)],
+      ["Birthdate",    .birthdate],
+      ["Gender (raw)", (.gender | if . == 0 or . == "0" or . == "" then null else . end)],
+      ["Height",       (.height | pos("cm"))],
+      ["Weight",       (.weight | pos("kg"))],
+      ["Signature",    .sign],
+      ["Avatar",       (.avatar // .headimg)] ] | rows' <<<"${NIU_USER_JSON:-{\}}" 2>/dev/null)
+  if [ -n "$out" ]; then print_rows <<<"$out"
+  else echo "${D}  No profile saved yet. Log in again (option 'l') to load it.${N}"; fi
+}
+
 cmd_list() {
   local d table count choice
   fetch_scooters || return 1; d=$DATA
+  print_profile
   table=$(jq -r "$JQH"' items | to_entries[]
     | [(.key + 1 | tostring),
        (.value.scooter_name // .value.name | d),
@@ -294,9 +335,7 @@ cmd_status() {
       ["Ignition (ACC)",       (.isAccOn | yn)],
       ["Alarm armed",          (.isFortificationOn | yn)],
       ["Lock status (raw)",    .lockStatus],
-      ["Charging",             (.isCharging | yn)],
-      ["Battery A",            (.batteries.compartmentA.batteryCharging | u("%"))],
-      ["Battery B",            (.batteries.compartmentB.batteryCharging | u("%"))],
+      ["Charging",             (.isCharging | yn)] ] + batrows + [
       ["Est. range",           (.estimatedMileage | u("km"))],
       ["Time to full",         (.leftTime | u("h"))],
       ["Speed",                (.nowSpeed | u("km/h"))],
@@ -317,11 +356,11 @@ cmd_battery() {
   need_sn || return 1
   local d; api GET "v3/motor_data/battery_info?sn=$SN" || return 1; d=$DATA
   show "Battery details — ${SNAME:-$SN}" "$d" '
-    [ ["Charging",           (.isCharging | yn)],
-      ["Dual battery",       (.isDoubleBattery | yn)],
+    [ ["Charging",           (.isCharging | yn)] ] + batrows + [
       ["Est. range",         (.estimatedMileage | u("km"))],
       ["ECU backup battery", (.centreCtrlBattery | u("%"))] ] +
-    [ (.batteries // {}) | to_entries[] | select(.value | type == "object") | (.key[-1:]) as $t | .value |
+    [ (.batteries // {}) | to_entries[] | select(.value | type == "object")
+      | select((.value | slotstate) != "empty") | (.key[-1:]) as $t | .value |
       ["[\($t)] Connected",        (.isConnected | yn)],
       ["[\($t)] Charge",           (.batteryCharging | u("%"))],
       ["[\($t)] Charge cycles",    .chargedTimes],
@@ -338,7 +377,10 @@ cmd_health() {
   api GET "v3/motor_data/battery_info/health?sn=$SN" || return 1; d=$DATA
   show "Battery health — ${SNAME:-$SN}" "$d" '
     [ ["Dual battery", ((.isDoubleBattery // .batteries.isDoubleBattery) | yn)] ] +
-    [ (.batteries // {}) | to_entries[] | select(.value | type == "object") | (.key[-1:]) as $t | .value |
+    [ (.batteries // {}) | to_entries[] | select(.value | type == "object")
+      | select((.value | slotstate) == "empty") | ["[\(.key[-1:])] Slot", "empty (no battery installed)"] ] +
+    [ (.batteries // {}) | to_entries[] | select(.value | type == "object")
+      | select((.value | slotstate) != "empty") | (.key[-1:]) as $t | .value |
       ["[\($t)] Connected",  (.isConnected | yn)],
       ["[\($t)] Charge",     (.batteryCharging | u("%"))],
       ["[\($t)] Grade",      .gradeBattery],
@@ -444,13 +486,13 @@ cmd_about() {
 }
 cmd_verbose() { if [ "$VERBOSE" = 1 ]; then VERBOSE=0; else VERBOSE=1; fi; ok "Show all fields: $([ "$VERBOSE" = 1 ] && echo on || echo off)"; }
 cmd_login()   { login; }
-cmd_logout()  { TOKEN=""; EXPIRES=0; SN=""; SNAME=""; save_session; ok "Logged out (token and selected scooter removed)."; }
+cmd_logout()  { TOKEN=""; EXPIRES=0; SN=""; SNAME=""; NIU_USER_JSON="{}"; save_session; ok "Logged out (token, profile and selected scooter removed)."; }
 
 menu() {
   echo
   echo "${B}${C}NIU CLI v$VERSION${N}${D}  by $AUTHOR · $AUTHOR_URL${N}"
   echo "${D}server=$(region_label)  scooter=${SNAME:-${SN:-none}}${N}"
-  echo "  ${B}1${N}) List scooters / select SN"
+  echo "  ${B}1${N}) Account & scooters / select SN"
   echo "  ${B}2${N}) Scooter details & features"
   echo "  ${B}3${N}) Live status"
   echo "  ${B}4${N}) Battery details"

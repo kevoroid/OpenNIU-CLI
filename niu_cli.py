@@ -39,7 +39,7 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
-__version__ = "1.3"
+__version__ = "1.4"
 __author__ = "kevoroid"
 __url__ = "https://kevoroid.github.io/"
 __copyright__ = "Copyright (c) 2026 kevoroid. All rights reserved."
@@ -125,6 +125,7 @@ def http(method, url, token=None, form=None, js=None, ua=None):
 class Session:
     def __init__(self):
         self.token, self.expires, self.sn, self.name, self.region = "", 0, "", "", ""
+        self.user = {}  # profile from the login response
         self.verbose = False
         self.load()
         env_region = os.environ.get("NIU_REGION", "").lower()
@@ -153,19 +154,21 @@ class Session:
                 self.sn = d.get("sn", "")
                 self.name = d.get("name", "")
                 self.region = d.get("region", "")
+                self.user = d.get("user") or {}
             except (OSError, json.JSONDecodeError):
                 pass
 
     def save(self):
         CACHE.parent.mkdir(parents=True, exist_ok=True)
         CACHE.write_text(json.dumps({"access_token": self.token, "expires": self.expires,
-                                     "sn": self.sn, "name": self.name, "region": self.region}))
+                                     "sn": self.sn, "name": self.name, "region": self.region,
+                                     "user": self.user}))
         os.chmod(CACHE, 0o600)
 
     def set_region(self, region, announce=True):
         if region != self.region:
             # tokens and scooters are per server
-            self.token, self.expires, self.sn, self.name = "", 0, "", ""
+            self.token, self.expires, self.sn, self.name, self.user = "", 0, "", "", {}
         self.region = region
         self.save()
         if announce:
@@ -199,6 +202,8 @@ class Session:
         self.token = tok["access_token"]
         exp = int(tok.get("token_expires_in") or 0)
         self.expires = exp if exp > 1_000_000_000 else int(time.time()) + exp
+        if isinstance(data.get("user"), dict):
+            self.user = data["user"]
         self.save()
         print(green(f"Logged in to {self.region_label}. Token valid until {fmt_ts(self.expires)}"))
 
@@ -219,9 +224,9 @@ class Session:
             raise
 
     def logout(self):
-        self.token, self.expires, self.sn, self.name = "", 0, "", ""
+        self.token, self.expires, self.sn, self.name, self.user = "", 0, "", "", {}
         self.save()
-        print(green("Logged out (token and selected scooter removed)."))
+        print(green("Logged out (token, profile and selected scooter removed)."))
 
 
 # ---------- formatting ----------
@@ -337,6 +342,75 @@ def dash(v):
 
 
 # ---------- commands ----------
+def battery_slot(d, comp):
+    """Classify a battery compartment: absent / empty / disconnected / ok."""
+    b = get(d, f"batteries.{comp}")
+    if not isinstance(b, dict):
+        return "absent", {}
+    def num(v):
+        try:
+            return float(v)
+        except (TypeError, ValueError):
+            return 0.0
+    flag = b.get("isConnected")  # None when the field is missing
+    connected = flag in (True, 1, "1", "true")
+    disconnected = flag in (False, 0, "0", "false")
+    installed = bool(str(b.get("bmsId") or "").strip()) or connected \
+        or num(b.get("batteryCharging")) > 0 or bool(str(b.get("gradeBattery") or "").strip())
+    if not installed:
+        return "empty", b
+    return ("disconnected" if disconnected else "ok"), b
+
+
+def slot_text(d, comp):
+    state, b = battery_slot(d, comp)
+    if state == "absent":
+        return dim("not supported (no 2nd slot reported)") if comp == "compartmentB" else dim("not reported")
+    if state == "empty":
+        return dim("empty (no battery installed, slot available)")
+    pct = b.get("batteryCharging")
+    if state == "disconnected":
+        last = f" (last {pct} %)" if pct not in (None, "", 0, "0") else ""
+        return yellow(f"installed, not connected{last}")
+    return f"{pct} %"
+
+
+def battery_overview_rows(d):
+    rows = [("Battery A", slot_text(d, "compartmentA")), ("Battery B", slot_text(d, "compartmentB"))]
+    b_state, _ = battery_slot(d, "compartmentB")
+    dual = {"absent": "no", "empty": "supported, 1 battery installed"}.get(b_state, "yes, 2 batteries installed")
+    rows.append(("Dual battery", dual))
+    return rows
+
+
+def print_profile(s):
+    u = s.user or {}
+    header(f"Account ({s.region_label})")
+    if not u:
+        print(dim("  No profile saved yet. Log in again (option 'l') to load it."))
+        return
+    cc = first(u, "country_code", "countryCode")
+    emails = u.get("emails")
+    email = first(u, "email") or (emails[0].get("address") if isinstance(emails, list) and emails
+                                  and isinstance(emails[0], dict) else None)
+    pos = lambda v, sfx: f"{v} {sfx}" if v not in (None, "", 0, "0") else None
+    print_rows([
+        ("User ID", first(u, "user_id", "uid")),
+        ("Nickname", first(u, "nick_name", "nickname")),
+        ("Real name", first(u, "real_name", "realname")),
+        ("Last name", u.get("last_name")),
+        ("Email", email),
+        ("Mobile", u.get("mobile")),
+        ("Country code", f"+{cc}" if cc else None),
+        ("Birthdate", u.get("birthdate")),
+        ("Gender (raw)", u.get("gender") if u.get("gender") not in (None, "", 0, "0") else None),
+        ("Height", pos(u.get("height"), "cm")),
+        ("Weight", pos(u.get("weight"), "kg")),
+        ("Signature", u.get("sign")),
+        ("Avatar", first(u, "avatar", "headimg")),
+    ])
+
+
 def fetch_scooters(s):
     """v5 list first; fall back to the older motoinfo/list endpoint."""
     try:
@@ -351,6 +425,7 @@ def fetch_scooters(s):
 
 def cmd_list(s):
     items = fetch_scooters(s)
+    print_profile(s)
     header(f"Your scooters ({s.region_label})")
     rows = [(i, dash(first(it, "scooter_name", "name")), dash(first(it, "sn_id", "sn")),
              dash(first(it, "product_type", "productType", "type")))
@@ -418,8 +493,7 @@ def cmd_status(s):
         ("Alarm armed", yn(get(d, "isFortificationOn"))),
         ("Lock status (raw)", get(d, "lockStatus")),
         ("Charging", yn(get(d, "isCharging"))),
-        ("Battery A", unit(get(d, "batteries.compartmentA.batteryCharging"), "%")),
-        ("Battery B", unit(get(d, "batteries.compartmentB.batteryCharging"), "%")),
+        *battery_overview_rows(d),
         ("Est. range", unit(get(d, "estimatedMileage"), "km")),
         ("Time to full", unit(get(d, "leftTime"), "h")),
         ("Speed", unit(get(d, "nowSpeed"), "km/h")),
@@ -443,12 +517,12 @@ def cmd_battery(s):
         return
     d = s.api("GET", f"v3/motor_data/battery_info?sn={sn_q(s)}")
     rows = [("Charging", yn(get(d, "isCharging"))),
-            ("Dual battery", yn(get(d, "isDoubleBattery"))),
+            *battery_overview_rows(d),
             ("Est. range", unit(get(d, "estimatedMileage"), "km")),
             ("ECU backup battery", unit(get(d, "centreCtrlBattery"), "%"))]
     for comp, b in (get(d, "batteries") or {}).items():
-        if not isinstance(b, dict):
-            continue
+        if not isinstance(b, dict) or battery_slot(d, comp)[0] == "empty":
+            continue  # empty slot: already summarised above
         tag = comp[-1]
         rows += [
             (f"[{tag}] Connected", yn(b.get("isConnected"))),
@@ -472,6 +546,9 @@ def cmd_health(s):
     records = []
     for comp, b in bats.items():
         if not isinstance(b, dict):
+            continue
+        if battery_slot(d, comp)[0] == "empty":
+            rows.append((f"[{comp[-1]}] Slot", dim("empty (no battery installed)")))
             continue
         tag = comp[-1]
         faults = b.get("faults")
@@ -615,7 +692,7 @@ def cmd_about(s):
 
 
 MENU = [
-    ("1", "list", "List scooters / select SN", cmd_list),
+    ("1", "list", "Account & scooters / select SN", cmd_list),
     ("2", "details", "Scooter details & features", cmd_details),
     ("3", "status", "Live status", cmd_status),
     ("4", "battery", "Battery details", cmd_battery),
