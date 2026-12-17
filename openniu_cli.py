@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """
-niu_cli.py - interactive terminal client for the (unofficial) NIU cloud API.
+openniu_cli.py - interactive terminal client for the (unofficial) NIU cloud API.
 
 Made by kevoroid - https://kevoroid.github.io/
 Copyright (c) 2026 kevoroid. All rights reserved.
 Not affiliated with or endorsed by NIU Technologies.
 
 Usage:
-    python3 niu_cli.py              # interactive menu
-    python3 niu_cli.py status       # run one command and exit
+    python3 openniu_cli.py              # interactive menu
+    python3 openniu_cli.py status       # run one command and exit
     commands: list, details, status, battery, health, stats, daily, trips,
               notifications, raw, server, login, logout, about
 
@@ -50,7 +50,7 @@ SERVERS = {
 }
 APP_ID = "niu_ktdrr960"
 CACHE = Path(os.environ.get("NIU_CACHE", Path.home() / ".config" / "niu" / "session.json"))
-UA = f"niu-cli/{__version__}"
+UA = f"openniu-cli/{__version__}"
 # App-like User-Agent used as a retry for endpoints that reject unknown clients
 APP_UA = os.environ.get("NIU_APP_UA", "manager/4.10.4 (android; Pixel 7 14);lang=en-US;clientIdentifier=Overseas;"
                         "timezone=Europe/Berlin;model=Pixel 7;deviceName=Pixel 7;ostype=android")
@@ -616,7 +616,7 @@ def cmd_trips(s):
             errors.append(f"  {bold(label.ljust(17))} {e}")
     if items is None:
         raise NiuError("trips could not be loaded\n" + "\n".join(errors)
-                       + dim("\n  Tip: run 'NIU_DEBUG=1 python3 niu_cli.py trips' to see the raw responses"))
+                       + dim("\n  Tip: run 'NIU_DEBUG=1 python3 openniu_cli.py trips' to see the raw responses"))
     header(f"Recent trips — {s.name or s.sn}")
     rows = []
     for t in items:
@@ -685,7 +685,7 @@ def cmd_logout(s):
 
 
 def cmd_about(s):
-    header(f"NIU CLI v{__version__}")
+    header(f"OpenNIU CLI v{__version__}")
     print(f"  Made by {bold(__author__)} - {__url__}")
     print(f"  {__copyright__}")
     print(dim("  Unofficial tool, not affiliated with NIU Technologies."))
@@ -734,7 +734,7 @@ def main():
     keys = {k: fn for k, _, _, fn in MENU}
     while True:
         print()
-        print(bold(cyan(f"NIU CLI v{__version__}")) + dim(f"  by {__author__} · {__url__}"))
+        print(bold(cyan(f"OpenNIU CLI v{__version__}")) + dim(f"  by {__author__} · {__url__}"))
         print(dim(f"server={s.region_label}  scooter={s.name or s.sn or 'none'}"))
         for k, _, label, _ in MENU:
             print(f"  {bold(k)}) {label}")

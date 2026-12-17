@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# niu_cli.sh - interactive terminal client for the (unofficial) NIU cloud API.
+# openniu_cli.sh - interactive terminal client for the (unofficial) NIU cloud API.
 #
 # Made by kevoroid - https://kevoroid.github.io/
 # Copyright (c) 2026 kevoroid. All rights reserved.
 # Not affiliated with or endorsed by NIU Technologies.
 #
 # Usage:
-#   ./niu_cli.sh              # interactive menu
-#   ./niu_cli.sh status       # run one command and exit
+#   ./openniu_cli.sh              # interactive menu
+#   ./openniu_cli.sh status       # run one command and exit
 #   commands: list, details, status, battery, health, stats, daily, trips,
 #             notifications, raw, server, login, logout, about
 #
@@ -167,7 +167,7 @@ login() {
   [ -n "$REGION" ] || choose_region
   [ -n "$email" ] || read -r -p "NIU account (email or phone): " email
   if [ -z "$pw" ]; then read -r -s -p "Password: " pw; echo; fi
-  resp=$(curl -sS -m 20 -X POST "$ACCOUNT_BASE/v3/api/oauth2/token" -A "niu-cli/$VERSION" \
+  resp=$(curl -sS -m 20 -X POST "$ACCOUNT_BASE/v3/api/oauth2/token" -A "openniu-cli/$VERSION" \
     --data-urlencode "account=$email" \
     --data-urlencode "password=$(md5hex "$pw")" \
     -d grant_type=password -d scope=base -d app_id="$APP_ID") || { err "network error during login"; return 1; }
@@ -198,7 +198,7 @@ ensure_token() {
 API_STATUS=0; API_DESC=""; DATA=""; QUIET=0
 # Optional per-call User-Agent override: API_UA="..." api ...   (NIU_DEBUG=1 prints raw responses)
 api() {
-  local method=$1 path=$2 resp code attempt ua="${API_UA:-niu-cli/$VERSION}"
+  local method=$1 path=$2 resp code attempt ua="${API_UA:-openniu-cli/$VERSION}"
   shift 2
   ensure_token || return 1
   for attempt in 1 2; do
@@ -432,7 +432,7 @@ cmd_trips() {
   else
     err "trips could not be loaded"
     printf '%s' "$TRIP_ERRS" >&2
-    echo "  ${D}Tip: run 'NIU_DEBUG=1 ./niu_cli.sh trips' to see the raw responses${N}" >&2
+    echo "  ${D}Tip: run 'NIU_DEBUG=1 ./openniu_cli.sh trips' to see the raw responses${N}" >&2
     return 1
   fi
   d=$DATA
@@ -479,7 +479,7 @@ cmd_raw() {
 
 cmd_server()  { choose_region; }
 cmd_about() {
-  header "NIU CLI v$VERSION"
+  header "OpenNIU CLI v$VERSION"
   echo "  Made by ${B}$AUTHOR${N} - $AUTHOR_URL"
   echo "  Copyright (c) 2026 $AUTHOR. All rights reserved."
   echo "  ${D}Unofficial tool, not affiliated with NIU Technologies.${N}"
@@ -490,7 +490,7 @@ cmd_logout()  { TOKEN=""; EXPIRES=0; SN=""; SNAME=""; NIU_USER_JSON="{}"; save_s
 
 menu() {
   echo
-  echo "${B}${C}NIU CLI v$VERSION${N}${D}  by $AUTHOR · $AUTHOR_URL${N}"
+  echo "${B}${C}OpenNIU CLI v$VERSION${N}${D}  by $AUTHOR · $AUTHOR_URL${N}"
   echo "${D}server=$(region_label)  scooter=${SNAME:-${SN:-none}}${N}"
   echo "  ${B}1${N}) Account & scooters / select SN"
   echo "  ${B}2${N}) Scooter details & features"

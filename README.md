@@ -1,11 +1,11 @@
-# NIU CLI
+# OpenNIU CLI
 
 An interactive terminal client for the **NIU cloud API**. It shows your NIU e-scooter's live status, battery health, trips, odometer and more as clean tables in your terminal.
 
 It comes in two versions with the same features:
 
-- **`niu_cli.sh`** is the Bash version. It needs `curl`, `jq` and `column`.
-- **`niu_cli.py`** is the Python version. It needs only Python 3, with no extra packages.
+- **`openniu_cli.sh`** is the Bash version. It needs `curl`, `jq` and `column`.
+- **`openniu_cli.py`** is the Python version. It needs only Python 3, with no extra packages.
 
 > ⚠️ **Unofficial project.** This tool is not affiliated with, endorsed by or supported by NIU Technologies. It uses the same private API as the official NIU app. That API is undocumented and may change or stop working at any time. Use at your own risk.
 
@@ -27,7 +27,7 @@ It comes in two versions with the same features:
 ## Example
 
 ```
-NIU CLI v1.3  by kevoroid · https://kevoroid.github.io/
+OpenNIU CLI v1.3  by kevoroid · https://kevoroid.github.io/
 server=EU (Frankfurt)  scooter=My NQiX
 
 Live status — My NQiX
@@ -50,8 +50,8 @@ Live status — My NQiX
 
 | Version | Needs |
 |---|---|
-| Bash (`niu_cli.sh`) | Bash 3.2+, `curl`, `jq` 1.6+, `column` (works on Linux and macOS) |
-| Python (`niu_cli.py`) | Python 3.8+ (standard library only) |
+| Bash (`openniu_cli.sh`) | Bash 3.2+, `curl`, `jq` 1.6+, `column` (works on Linux and macOS) |
+| Python (`openniu_cli.py`) | Python 3.8+ (standard library only) |
 
 You also need a **NIU account** with your scooter added to it in the official NIU app.
 
@@ -67,12 +67,12 @@ sudo apt install jq curl
 ## Getting started
 
 ```bash
-git clone https://github.com/<your-username>/niu-cli.git
-cd niu-cli
-chmod +x niu_cli.sh niu_cli.py
+git clone https://github.com/<your-username>/openniu_cli.git
+cd openniu_cli
+chmod +x openniu_cli.sh openniu_cli.py
 
-./niu_cli.sh          # Bash version
-python3 niu_cli.py    # Python version
+./openniu_cli.sh          # Bash version
+python3 openniu_cli.py    # Python version
 ```
 
 On first run you'll be asked to:
@@ -107,8 +107,8 @@ On first run you'll be asked to:
 Every menu option can also be run directly:
 
 ```bash
-./niu_cli.sh status
-python3 niu_cli.py battery
+./openniu_cli.sh status
+python3 openniu_cli.py battery
 ```
 
 Available commands: `list`, `details`, `status`, `battery`, `health`, `stats`, `daily`, `trips`, `notifications`, `raw`, `server`, `verbose`, `login`, `logout`, `about`.
@@ -127,7 +127,7 @@ If login fails with `20038 账号不存在` ("account does not exist"), switch s
 If NIU changes its hosts, you can override them:
 
 ```bash
-NIU_ACCOUNT_BASE=https://account-xx.niu.com NIU_API_BASE=https://app-api-xx.niu.com ./niu_cli.sh
+NIU_ACCOUNT_BASE=https://account-xx.niu.com NIU_API_BASE=https://app-api-xx.niu.com ./openniu_cli.sh
 ```
 
 ## Configuration
@@ -166,7 +166,7 @@ Both scripts share one session file: **`~/.config/niu/session.json`**.
 Debug example:
 
 ```bash
-NIU_DEBUG=1 ./niu_cli.sh trips
+NIU_DEBUG=1 ./openniu_cli.sh trips
 ```
 
 > When sharing debug output in an issue, **replace your token, serial number, frame number and GPS coordinates** with `xxx`.
