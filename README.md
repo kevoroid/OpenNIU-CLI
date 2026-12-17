@@ -7,7 +7,7 @@ It comes in two versions with the same features:
 - **`openniu_cli.sh`** is the Bash version. It needs `curl`, `jq` and `column`.
 - **`openniu_cli.py`** is the Python version. It needs only Python 3, with no extra packages.
 
-> ⚠️ **Unofficial project.** This tool is not affiliated with, endorsed by or supported by NIU Technologies. It uses the same private API as the official NIU app. That API is undocumented and may change or stop working at any time. Use at your own risk.
+> ⚠️ **Unofficial project.** This tool is not affiliated with, endorsed by or supported by NIU Technologies. It uses the same private API as the official NIU app. That API is undocumented and may change or stop working at any time.
 
 ---
 
