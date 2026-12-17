@@ -209,6 +209,4 @@ Other models should work too, but some fields may be named differently. Reports 
 
 Made by **kevoroid**: [https://kevoroid.github.io/](https://kevoroid.github.io/)
 
-Copyright © 2026 kevoroid. All rights reserved.
-
 *NIU is a trademark of NIU Technologies. This project is not affiliated with NIU Technologies.*
