@@ -10,7 +10,7 @@ Usage:
     python3 openniu_cli.py              # interactive menu
     python3 openniu_cli.py status       # run one command and exit
     commands: list, details, status, battery, health, stats, daily, trips,
-              notifications, raw, server, login, logout, about
+              notifications, raw, server, verbose, login, logout, about
 
 Servers (pick with menu option "s", or NIU_REGION=eu|us):
     eu  -> account-fk.niu.com / app-api-fk.niu.com   (Europe, Frankfurt)

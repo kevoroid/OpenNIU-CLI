@@ -9,7 +9,7 @@
 #   ./openniu_cli.sh              # interactive menu
 #   ./openniu_cli.sh status       # run one command and exit
 #   commands: list, details, status, battery, health, stats, daily, trips,
-#             notifications, raw, server, login, logout, about
+#             notifications, raw, server, verbose, login, logout, about
 #
 # Servers (pick with menu option "s", or NIU_REGION=eu|us):
 #   eu  -> account-fk.niu.com / app-api-fk.niu.com   (Europe, Frankfurt)
@@ -163,14 +163,17 @@ status_hint() {
 }
 
 login() {
-  local email="${NIU_EMAIL:-}" pw="${NIU_PASSWORD:-}" resp status exp now
+  local email="${NIU_EMAIL:-}" pw="${NIU_PASSWORD:-}" resp status exp now code
   [ -n "$REGION" ] || choose_region
   [ -n "$email" ] || read -r -p "NIU account (email or phone): " email
   if [ -z "$pw" ]; then read -r -s -p "Password: " pw; echo; fi
-  resp=$(curl -sS -m 20 -X POST "$ACCOUNT_BASE/v3/api/oauth2/token" -A "openniu-cli/$VERSION" \
+  resp=$(curl -sS -m 20 -w $'\n%{http_code}' -X POST "$ACCOUNT_BASE/v3/api/oauth2/token" -A "openniu-cli/$VERSION" \
     --data-urlencode "account=$email" \
     --data-urlencode "password=$(md5hex "$pw")" \
     -d grant_type=password -d scope=base -d app_id="$APP_ID") || { err "network error during login"; return 1; }
+  code=${resp##*$'\n'}; resp=${resp%$'\n'*}
+  # note: the debug line would contain the access token, same as for api calls
+  [ "${NIU_DEBUG:-0}" = 1 ] && echo "${D}[debug] POST /v3/api/oauth2/token -> HTTP $code: ${resp:0:400}${N}" >&2
   status=$(jq -r '.status // empty' <<<"$resp" 2>/dev/null)
   if [ "$status" != "0" ]; then
     err "login failed: $(jq -r '"\(.status) \(.desc)"' <<<"$resp" 2>/dev/null || echo "$resp")$(status_hint "$status")"
