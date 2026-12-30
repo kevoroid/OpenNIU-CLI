@@ -30,7 +30,7 @@
 set -uo pipefail
 
 APP_ID="niu_ktdrr960"
-VERSION="1.6"
+VERSION="1.7"
 # App-like User-Agent used as a retry for endpoints that reject unknown clients (override: NIU_APP_UA)
 APP_UA="${NIU_APP_UA:-manager/4.10.4 (android; Pixel 7 14);lang=en-US;clientIdentifier=Overseas;timezone=Europe/Berlin;model=Pixel 7;deviceName=Pixel 7;ostype=android}"
 AUTHOR="kevoroid"
@@ -77,14 +77,14 @@ def slot($k): (.batteries[$k] | slotstate) as $s | if $s == "nodata" and $k == "
 def liverange: (slot("compartmentA") == "ok" or slot("compartmentB") == "ok") as $live
   | .estimatedMileage | if ($live | not) and (. == 0 or . == "0") then null else u("km") end;
 def slottext($k): (.batteries[$k]) as $b | slot($k) as $s |
-  if $s == "absent" then (if $k == "compartmentB" then "not supported (no 2nd slot reported)" else "not reported" end)
-  elif $s == "empty" then "empty (no battery installed, slot available)"
+  if $s == "absent" then "not reported"
+  elif $s == "empty" then "no battery installed"
   elif $s == "nodata" then "no live data (scooter offline or battery disconnected)"
   elif $s == "disconnected" then "installed, not connected" + (if ($b.batteryCharging | num0) > 0 then " (last \($b.batteryCharging) %)" else "" end)
   else "\($b.batteryCharging) %" end;
 def batrows: [ ["Battery A", slottext("compartmentA")], ["Battery B", slottext("compartmentB")],
   ["Dual battery", (slot("compartmentB") as $s
-    | if $s == "absent" then "no" elif $s == "empty" then "supported, 1 battery installed" else "yes, 2 batteries installed" end)] ];
+    | if $s == "absent" then "no" elif $s == "empty" then "no, 1 battery installed" else "yes, 2 batteries installed" end)] ];
 '
 
 print_rows() { # stdin: label<TAB>value
@@ -333,17 +333,6 @@ cmd_details() {
   if [ -n "$feats" ]; then echo; echo "  ${B}Features${N}"; print_table $'Feature\tSupported\tSwitch' <<<"$feats"; fi
 }
 
-# v5 lists a blank 2nd slot even on single-battery models; trust the scooter record. Updates $DATA.
-drop_unused_slot() {
-  local d=$DATA single
-  [ "$(jq -r "$JQH"' slot("compartmentB")' <<<"$d")" = empty ] || return 0
-  if QUIET=1 api POST "motoinfo/list" -d masterOnly=0; then
-    single=$(jq -r --arg sn "$SN" "$JQH"' items | map(select((.sn // .sn_id) == $sn)) | .[0].isDoubleBattery | yn' <<<"$DATA")
-    [ "$single" = no ] && d=$(jq 'del(.batteries.compartmentB)' <<<"$d")
-  fi
-  DATA=$d
-}
-
 # Live status in $DATA. v5 (needs the app User-Agent) has data where v3 is blank on some models.
 live_info() {
   local d track v3="v3/motor_data/index_info?sn=$SN"
@@ -359,7 +348,6 @@ live_info() {
   else
     api GET "$v3" || return 1
   fi
-  drop_unused_slot
 }
 
 # merge_live V3_JSON LIVE_JSON: overlay live values on v3 battery data, which keeps cycles,
@@ -371,7 +359,6 @@ merge_live() {
         | if ($old | slot($c.key)) != "ok" then del(.temperature, .temperatureDesc, .chargedTimes) else . end)  # placeholders
         + ($c.value | with_entries(select(.value != null and .value != ""))))
     | . + ($live | {isCharging, estimatedMileage, centreCtrlBattery} | with_entries(select(.value != null and .value != "")))' <<<"$1")
-  drop_unused_slot
 }
 
 cmd_status() {
@@ -432,7 +419,7 @@ cmd_health() {
   show "Battery health — ${SNAME:-$SN}" "$d" '
     [ ["Dual battery", ((if .isDoubleBattery != null then .isDoubleBattery else .batteries.isDoubleBattery end) | yn)] ] +
     [ (.batteries // {}) | to_entries[] | select(.value | type == "object")
-      | select((.key == "compartmentB" and (.value | slotstate) == "nodata")) | ["[\(.key[-1:])] Slot", "empty (no battery installed)"] ] +
+      | select((.key == "compartmentB" and (.value | slotstate) == "nodata")) | ["[\(.key[-1:])] Slot", "no battery installed"] ] +
     [ (.batteries // {}) | to_entries[] | select(.value | type == "object")
       | select((.key == "compartmentB" and (.value | slotstate) == "nodata") | not) | (.key[-1:]) as $t | .value |
       ["[\($t)] Connected",  (.isConnected | yn)],

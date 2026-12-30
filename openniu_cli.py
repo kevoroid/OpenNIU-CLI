@@ -39,7 +39,7 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
-__version__ = "1.6"
+__version__ = "1.7"
 __author__ = "kevoroid"
 __url__ = "https://kevoroid.github.io/"
 __copyright__ = "Copyright (c) 2026 kevoroid. All rights reserved."
@@ -366,9 +366,9 @@ def battery_slot(d, comp):
 def slot_text(d, comp):
     state, b = battery_slot(d, comp)
     if state == "absent":
-        return dim("not supported (no 2nd slot reported)") if comp == "compartmentB" else dim("not reported")
+        return dim("not reported")
     if state == "empty":
-        return dim("empty (no battery installed, slot available)")
+        return dim("no battery installed")
     if state == "nodata":
         return yellow("no live data (scooter offline or battery disconnected)")
     pct = b.get("batteryCharging")
@@ -381,7 +381,7 @@ def slot_text(d, comp):
 def battery_overview_rows(d):
     rows = [("Battery A", slot_text(d, "compartmentA")), ("Battery B", slot_text(d, "compartmentB"))]
     b_state, _ = battery_slot(d, "compartmentB")
-    dual = {"absent": "no", "empty": "supported, 1 battery installed"}.get(b_state, "yes, 2 batteries installed")
+    dual = {"absent": "no", "empty": "no, 1 battery installed"}.get(b_state, "yes, 2 batteries installed")
     rows.append(("Dual battery", dual))
     return rows
 
@@ -490,21 +490,6 @@ def cmd_details(s):
                      for f in feats])
 
 
-def drop_unused_slot(s, d):
-    """v5 lists a blank 2nd slot even on single-battery models; trust the scooter record."""
-    if battery_slot(d, "compartmentB")[0] != "empty":
-        return
-    try:
-        items = items_of(s.api("POST", "motoinfo/list", form={"masterOnly": 0}))
-    except NiuError as e:
-        if e.status == 1131:
-            raise
-        return
-    it = next((x for x in items if first(x, "sn", "sn_id") == s.sn), {})
-    if it.get("isDoubleBattery") in (False, 0, "0", "false"):
-        d["batteries"].pop("compartmentB")
-
-
 def live_info(s):
     """Live status. v5 (needs the app User-Agent) has data where v3 is blank on some models."""
     v3_path = f"v3/motor_data/index_info?sn={sn_q(s)}"
@@ -524,7 +509,6 @@ def live_info(s):
         except NiuError as e:
             if e.status == 1131:
                 raise
-    drop_unused_slot(s, d)
     return d
 
 
@@ -584,7 +568,6 @@ def cmd_battery(s):
         return
     d = s.api("GET", f"v3/motor_data/battery_info?sn={sn_q(s)}")
     d = merge_live(d, live_info(s))
-    drop_unused_slot(s, d)
     rows = [("Charging", yn(get(d, "isCharging"))),
             *battery_overview_rows(d),
             ("Est. range", live_range(d)),
@@ -614,7 +597,6 @@ def cmd_health(s):
         return
     d = s.api("GET", f"v3/motor_data/battery_info/health?sn={sn_q(s)}")
     d = merge_live(d, live_info(s))
-    drop_unused_slot(s, d)
     bats = get(d, "batteries") or {}
     rows = [("Dual battery", yn(first(d, "isDoubleBattery", "batteries.isDoubleBattery")))]
     records = []
@@ -622,7 +604,7 @@ def cmd_health(s):
         if not isinstance(b, dict):
             continue
         if battery_slot(d, comp)[0] == "empty":
-            rows.append((f"[{comp[-1]}] Slot", dim("empty (no battery installed)")))
+            rows.append((f"[{comp[-1]}] Slot", dim("no battery installed")))
             continue
         tag = comp[-1]
         faults = b.get("faults")

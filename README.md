@@ -18,7 +18,7 @@ It comes in two versions with the same features:
 - 👤 **Account profile:** nickname, name, email, mobile, user ID (from the login response).
 - 🛵 **Scooter details:** model, frame number (VIN), owner status, supported features.
 - 📡 **Live status:** online, ignition, alarm, charging, battery %, range, speed, GPS position (with a Google Maps link), signal strength, last trip.
-- 🔋 **Battery details and health:** charge, cycles, temperature, grade, fault list, health records. Shows each slot's state: battery connected, installed but not connected, empty slot, or no second slot at all.
+- 🔋 **Battery details and health:** charge, cycles, temperature, grade, fault list, health records. Shows each slot's state: battery connected, installed but not connected, no battery installed, or not reported.
 - 📈 **Odometer and daily riding stats.**
 - 🗺️ **Recent trips:** start and end time, duration, distance, average speed, battery used.
 - 🔔 **Notifications** from NIU.
@@ -28,7 +28,7 @@ It comes in two versions with the same features:
 ## Example
 
 ```
-OpenNIU CLI v1.6  by kevoroid · https://kevoroid.github.io/
+OpenNIU CLI v1.7  by kevoroid · https://kevoroid.github.io/
 server=EU (Frankfurt)  scooter=My NQiX
 
 Live status — My NQiX
@@ -38,8 +38,8 @@ Live status — My NQiX
   Alarm armed           yes
   Charging              no
   Battery A             82 %
-  Battery B             empty (no battery installed, slot available)
-  Dual battery          supported, 1 battery installed
+  Battery B             no battery installed
+  Dual battery          no, 1 battery installed
   Est. range            54 km
   ECU backup battery    100 %
   GPS signal            4
