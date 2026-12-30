@@ -71,14 +71,19 @@ def slotstate: if type != "object" then "absent"
   | (((.bmsId // "") | tostring | length) > 0 or $c or ((.batteryCharging | num0) > 0)
      or (((.gradeBattery // "") | tostring | length) > 0)) as $i
   | (.isConnected == false or .isConnected == 0 or .isConnected == "0" or .isConnected == "false") as $off
-  | if ($i | not) then "empty" elif $off then "disconnected" else "ok" end end;
-def slottext($k): (.batteries[$k]) as $b | ($b | slotstate) as $s |
+  | if ($i | not) then "nodata" elif $off then "disconnected" else "ok" end end;
+# blank fields only mean "empty" for the 2nd slot; the 1st may just not be reporting
+def slot($k): (.batteries[$k] | slotstate) as $s | if $s == "nodata" and $k == "compartmentB" then "empty" else $s end;
+def liverange: (slot("compartmentA") == "ok" or slot("compartmentB") == "ok") as $live
+  | .estimatedMileage | if ($live | not) and (. == 0 or . == "0") then null else u("km") end;
+def slottext($k): (.batteries[$k]) as $b | slot($k) as $s |
   if $s == "absent" then (if $k == "compartmentB" then "not supported (no 2nd slot reported)" else "not reported" end)
   elif $s == "empty" then "empty (no battery installed, slot available)"
+  elif $s == "nodata" then "no live data (scooter offline or battery disconnected)"
   elif $s == "disconnected" then "installed, not connected" + (if ($b.batteryCharging | num0) > 0 then " (last \($b.batteryCharging) %)" else "" end)
   else "\($b.batteryCharging) %" end;
 def batrows: [ ["Battery A", slottext("compartmentA")], ["Battery B", slottext("compartmentB")],
-  ["Dual battery", ((.batteries.compartmentB | slotstate) as $s
+  ["Dual battery", (slot("compartmentB") as $s
     | if $s == "absent" then "no" elif $s == "empty" then "supported, 1 battery installed" else "yes, 2 batteries installed" end)] ];
 '
 
@@ -339,7 +344,7 @@ cmd_status() {
       ["Alarm armed",          (.isFortificationOn | yn)],
       ["Lock status (raw)",    .lockStatus],
       ["Charging",             (.isCharging | yn)] ] + batrows + [
-      ["Est. range",           (.estimatedMileage | u("km"))],
+      ["Est. range",           liverange],
       ["Time to full",         (.leftTime | u("h"))],
       ["Speed",                (.nowSpeed | u("km/h"))],
       ["ECU backup battery",   (.centreCtrlBattery | u("%"))],
@@ -360,15 +365,16 @@ cmd_battery() {
   local d; api GET "v3/motor_data/battery_info?sn=$SN" || return 1; d=$DATA
   show "Battery details — ${SNAME:-$SN}" "$d" '
     [ ["Charging",           (.isCharging | yn)] ] + batrows + [
-      ["Est. range",         (.estimatedMileage | u("km"))],
+      ["Est. range",         liverange],
       ["ECU backup battery", (.centreCtrlBattery | u("%"))] ] +
     [ (.batteries // {}) | to_entries[] | select(.value | type == "object")
-      | select((.value | slotstate) != "empty") | (.key[-1:]) as $t | .value |
+      | select((.key == "compartmentB" and (.value | slotstate) == "nodata") | not) | (.key[-1:]) as $t | .value |
+      (slotstate == "ok") as $live |   # otherwise zeros and temperatures are placeholders
       ["[\($t)] Connected",        (.isConnected | yn)],
-      ["[\($t)] Charge",           (.batteryCharging | u("%"))],
+      ["[\($t)] Charge",           (.batteryCharging | if ($live | not) and (. == 0 or . == "0") then null else u("%") end)],
       ["[\($t)] Charge cycles",    .chargedTimes],
-      ["[\($t)] Temperature",      (.temperature | u("°C"))],
-      ["[\($t)] Temperature note", .temperatureDesc],
+      ["[\($t)] Temperature",      (if $live then .temperature | u("°C") else null end)],
+      ["[\($t)] Temperature note", (if $live then .temperatureDesc else null end)],
       ["[\($t)] Grade",            .gradeBattery],
       ["[\($t)] Total energy",     .totalPoint],
       ["[\($t)] Battery ID",       .bmsId] ]'
@@ -381,9 +387,9 @@ cmd_health() {
   show "Battery health — ${SNAME:-$SN}" "$d" '
     [ ["Dual battery", ((.isDoubleBattery // .batteries.isDoubleBattery) | yn)] ] +
     [ (.batteries // {}) | to_entries[] | select(.value | type == "object")
-      | select((.value | slotstate) == "empty") | ["[\(.key[-1:])] Slot", "empty (no battery installed)"] ] +
+      | select((.key == "compartmentB" and (.value | slotstate) == "nodata")) | ["[\(.key[-1:])] Slot", "empty (no battery installed)"] ] +
     [ (.batteries // {}) | to_entries[] | select(.value | type == "object")
-      | select((.value | slotstate) != "empty") | (.key[-1:]) as $t | .value |
+      | select((.key == "compartmentB" and (.value | slotstate) == "nodata") | not) | (.key[-1:]) as $t | .value |
       ["[\($t)] Connected",  (.isConnected | yn)],
       ["[\($t)] Charge",     (.batteryCharging | u("%"))],
       ["[\($t)] Grade",      .gradeBattery],

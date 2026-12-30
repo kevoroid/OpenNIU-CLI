@@ -167,6 +167,7 @@ Both scripts share one session file: **`~/.config/niu/session.json`**.
 | `1304 此操作需车主权限` | This operation needs owner permission | Check **You are owner** in option `2`; some data is only available to the scooter's owner |
 | `HTTP 404` (Bash: `HTTP 404, non-JSON`) | The endpoint doesn't exist (anymore) on this server | Run with `NIU_DEBUG=1` and open an issue |
 | Option `1` says "No profile saved yet" | Your session is from before v1.4 | Log in again with `l` |
+| Battery shows "no live data" | The scooter is offline, or the battery is disconnected | Switch the scooter on where it has mobile signal and check again |
 | Battery shows "installed, not connected" | The battery is removed, or the scooter was asleep at its last report | Check again after riding or charging |
 | An option shows few or no values | Your model uses different field names | Press `v` to show all fields (for tables such as trips it prints the raw JSON), or use option `0` |
 

@@ -343,7 +343,7 @@ def dash(v):
 
 # ---------- commands ----------
 def battery_slot(d, comp):
-    """Classify a battery compartment: absent / empty / disconnected / ok."""
+    """Classify a battery compartment: absent / empty / nodata / disconnected / ok."""
     b = get(d, f"batteries.{comp}")
     if not isinstance(b, dict):
         return "absent", {}
@@ -358,7 +358,8 @@ def battery_slot(d, comp):
     installed = bool(str(b.get("bmsId") or "").strip()) or connected \
         or num(b.get("batteryCharging")) > 0 or bool(str(b.get("gradeBattery") or "").strip())
     if not installed:
-        return "empty", b
+        # blank fields only mean "empty" for the 2nd slot; the 1st may just not be reporting
+        return ("empty" if comp == "compartmentB" else "nodata"), b
     return ("disconnected" if disconnected else "ok"), b
 
 
@@ -368,6 +369,8 @@ def slot_text(d, comp):
         return dim("not supported (no 2nd slot reported)") if comp == "compartmentB" else dim("not reported")
     if state == "empty":
         return dim("empty (no battery installed, slot available)")
+    if state == "nodata":
+        return yellow("no live data (scooter offline or battery disconnected)")
     pct = b.get("batteryCharging")
     if state == "disconnected":
         last = f" (last {pct} %)" if pct not in (None, "", 0, "0") else ""
@@ -381,6 +384,13 @@ def battery_overview_rows(d):
     dual = {"absent": "no", "empty": "supported, 1 battery installed"}.get(b_state, "yes, 2 batteries installed")
     rows.append(("Dual battery", dual))
     return rows
+
+
+def live_range(d):
+    """Estimated range; 0 is a placeholder unless a battery is reporting."""
+    v = get(d, "estimatedMileage")
+    live = any(battery_slot(d, c)[0] == "ok" for c in ("compartmentA", "compartmentB"))
+    return None if not live and v in (0, "0") else unit(v, "km")
 
 
 def print_profile(s):
@@ -494,7 +504,7 @@ def cmd_status(s):
         ("Lock status (raw)", get(d, "lockStatus")),
         ("Charging", yn(get(d, "isCharging"))),
         *battery_overview_rows(d),
-        ("Est. range", unit(get(d, "estimatedMileage"), "km")),
+        ("Est. range", live_range(d)),
         ("Time to full", unit(get(d, "leftTime"), "h")),
         ("Speed", unit(get(d, "nowSpeed"), "km/h")),
         ("ECU backup battery", unit(get(d, "centreCtrlBattery"), "%")),
@@ -518,18 +528,21 @@ def cmd_battery(s):
     d = s.api("GET", f"v3/motor_data/battery_info?sn={sn_q(s)}")
     rows = [("Charging", yn(get(d, "isCharging"))),
             *battery_overview_rows(d),
-            ("Est. range", unit(get(d, "estimatedMileage"), "km")),
+            ("Est. range", live_range(d)),
             ("ECU backup battery", unit(get(d, "centreCtrlBattery"), "%"))]
     for comp, b in (get(d, "batteries") or {}).items():
-        if not isinstance(b, dict) or battery_slot(d, comp)[0] == "empty":
+        state = battery_slot(d, comp)[0]
+        if not isinstance(b, dict) or state == "empty":
             continue  # empty slot: already summarised above
         tag = comp[-1]
+        live = state == "ok"  # otherwise zeros and temperatures are placeholders
+        pct = b.get("batteryCharging")
         rows += [
             (f"[{tag}] Connected", yn(b.get("isConnected"))),
-            (f"[{tag}] Charge", unit(b.get("batteryCharging"), "%")),
+            (f"[{tag}] Charge", unit(pct, "%") if live or pct not in (0, "0") else None),
             (f"[{tag}] Charge cycles", b.get("chargedTimes")),
-            (f"[{tag}] Temperature", unit(b.get("temperature"), "°C")),
-            (f"[{tag}] Temperature note", b.get("temperatureDesc")),
+            (f"[{tag}] Temperature", unit(b.get("temperature"), "°C") if live else None),
+            (f"[{tag}] Temperature note", b.get("temperatureDesc") if live else None),
             (f"[{tag}] Grade", b.get("gradeBattery")),
             (f"[{tag}] Total energy", b.get("totalPoint")),
             (f"[{tag}] Battery ID", b.get("bmsId")),
