@@ -39,7 +39,7 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
-__version__ = "1.7"
+__version__ = "1.8"
 __author__ = "kevoroid"
 __url__ = "https://kevoroid.github.io/"
 __copyright__ = "Copyright (c) 2026 kevoroid. All rights reserved."
@@ -381,7 +381,7 @@ def slot_text(d, comp):
 def battery_overview_rows(d):
     rows = [("Battery A", slot_text(d, "compartmentA")), ("Battery B", slot_text(d, "compartmentB"))]
     b_state, _ = battery_slot(d, "compartmentB")
-    dual = {"absent": "no", "empty": "no, 1 battery installed"}.get(b_state, "yes, 2 batteries installed")
+    dual = {"absent": "no", "empty": "1 battery installed"}.get(b_state, "yes, 2 batteries installed")
     rows.append(("Dual battery", dual))
     return rows
 

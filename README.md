@@ -28,7 +28,7 @@ It comes in two versions with the same features:
 ## Example
 
 ```
-OpenNIU CLI v1.7  by kevoroid · https://kevoroid.github.io/
+OpenNIU CLI v1.8  by kevoroid · https://kevoroid.github.io/
 server=EU (Frankfurt)  scooter=My NQiX
 
 Live status — My NQiX
@@ -39,7 +39,7 @@ Live status — My NQiX
   Charging              no
   Battery A             82 %
   Battery B             no battery installed
-  Dual battery          no, 1 battery installed
+  Dual battery          1 battery installed
   Est. range            54 km
   ECU backup battery    100 %
   GPS signal            4

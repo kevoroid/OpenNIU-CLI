@@ -30,7 +30,7 @@
 set -uo pipefail
 
 APP_ID="niu_ktdrr960"
-VERSION="1.7"
+VERSION="1.8"
 # App-like User-Agent used as a retry for endpoints that reject unknown clients (override: NIU_APP_UA)
 APP_UA="${NIU_APP_UA:-manager/4.10.4 (android; Pixel 7 14);lang=en-US;clientIdentifier=Overseas;timezone=Europe/Berlin;model=Pixel 7;deviceName=Pixel 7;ostype=android}"
 AUTHOR="kevoroid"
@@ -84,7 +84,7 @@ def slottext($k): (.batteries[$k]) as $b | slot($k) as $s |
   else "\($b.batteryCharging) %" end;
 def batrows: [ ["Battery A", slottext("compartmentA")], ["Battery B", slottext("compartmentB")],
   ["Dual battery", (slot("compartmentB") as $s
-    | if $s == "absent" then "no" elif $s == "empty" then "no, 1 battery installed" else "yes, 2 batteries installed" end)] ];
+    | if $s == "absent" then "no" elif $s == "empty" then "1 battery installed" else "yes, 2 batteries installed" end)] ];
 '
 
 print_rows() { # stdin: label<TAB>value
