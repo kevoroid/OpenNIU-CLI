@@ -39,7 +39,7 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
-__version__ = "1.4"
+__version__ = "1.5"
 __author__ = "kevoroid"
 __url__ = "https://kevoroid.github.io/"
 __copyright__ = "Copyright (c) 2026 kevoroid. All rights reserved."
@@ -490,10 +490,67 @@ def cmd_details(s):
                      for f in feats])
 
 
+def drop_unused_slot(s, d):
+    """v5 lists a blank 2nd slot even on single-battery models; trust the scooter record."""
+    if battery_slot(d, "compartmentB")[0] != "empty":
+        return
+    try:
+        items = items_of(s.api("POST", "motoinfo/list", form={"masterOnly": 0}))
+    except NiuError as e:
+        if e.status == 1131:
+            raise
+        return
+    it = next((x for x in items if first(x, "sn", "sn_id") == s.sn), {})
+    if it.get("isDoubleBattery") in (False, 0, "0", "false"):
+        d["batteries"].pop("compartmentB")
+
+
+def live_info(s):
+    """Live status. v5 (needs the app User-Agent) has data where v3 is blank on some models."""
+    v3_path = f"v3/motor_data/index_info?sn={sn_q(s)}"
+    try:
+        d = s.api("GET", f"v5/scooter/motor_data/index_info?sn={sn_q(s)}", ua=APP_UA)
+    except NiuError as e:
+        if e.status == 1131:
+            raise
+        d = None
+    if not isinstance(d, dict) or not d:
+        d = s.api("GET", v3_path)
+    elif not get(d, "lastTrack.time"):  # v5 can leave the last trip empty
+        try:
+            track = get(s.api("GET", v3_path), "lastTrack")
+            if track:
+                d["lastTrack"] = track
+        except NiuError as e:
+            if e.status == 1131:
+                raise
+    drop_unused_slot(s, d)
+    return d
+
+
+def merge_live(d, live):
+    """Overlay live values on the v3 battery details, which keep cycles, temperature etc."""
+    bats = dict(get(d, "batteries") or {})
+    for comp, now in (get(live, "batteries") or {}).items():
+        if not isinstance(now, dict):
+            continue
+        old = dict(bats.get(comp) or {})
+        if battery_slot(d, comp)[0] != "ok":  # v3 readings are placeholders then
+            for key in ("temperature", "temperatureDesc", "chargedTimes"):
+                old.pop(key, None)
+        old.update({k: v for k, v in now.items() if v not in (None, "")})
+        bats[comp] = old
+    out = {**d, "batteries": bats}
+    for key in ("isCharging", "estimatedMileage", "centreCtrlBattery"):
+        if get(live, key) not in (None, ""):
+            out[key] = live[key]
+    return out
+
+
 def cmd_status(s):
     if not need_sn(s):
         return
-    d = s.api("GET", f"v3/motor_data/index_info?sn={sn_q(s)}")
+    d = live_info(s)
     lat = first(d, "position.lat", "postion.lat")
     lng = first(d, "position.lng", "position.lon", "postion.lng", "postion.lon")
     rows = [
@@ -526,6 +583,8 @@ def cmd_battery(s):
     if not need_sn(s):
         return
     d = s.api("GET", f"v3/motor_data/battery_info?sn={sn_q(s)}")
+    d = merge_live(d, live_info(s))
+    drop_unused_slot(s, d)
     rows = [("Charging", yn(get(d, "isCharging"))),
             *battery_overview_rows(d),
             ("Est. range", live_range(d)),

@@ -30,7 +30,7 @@
 set -uo pipefail
 
 APP_ID="niu_ktdrr960"
-VERSION="1.4"
+VERSION="1.5"
 # App-like User-Agent used as a retry for endpoints that reject unknown clients (override: NIU_APP_UA)
 APP_UA="${NIU_APP_UA:-manager/4.10.4 (android; Pixel 7 14);lang=en-US;clientIdentifier=Overseas;timezone=Europe/Berlin;model=Pixel 7;deviceName=Pixel 7;ostype=android}"
 AUTHOR="kevoroid"
@@ -333,9 +333,38 @@ cmd_details() {
   if [ -n "$feats" ]; then echo; echo "  ${B}Features${N}"; print_table $'Feature\tSupported\tSwitch' <<<"$feats"; fi
 }
 
+# v5 lists a blank 2nd slot even on single-battery models; trust the scooter record. Updates $DATA.
+drop_unused_slot() {
+  local d=$DATA single
+  [ "$(jq -r "$JQH"' slot("compartmentB")' <<<"$d")" = empty ] || return 0
+  if QUIET=1 api POST "motoinfo/list" -d masterOnly=0; then
+    single=$(jq -r --arg sn "$SN" "$JQH"' items | map(select((.sn // .sn_id) == $sn)) | .[0].isDoubleBattery | yn' <<<"$DATA")
+    [ "$single" = no ] && d=$(jq 'del(.batteries.compartmentB)' <<<"$d")
+  fi
+  DATA=$d
+}
+
+# Live status in $DATA. v5 (needs the app User-Agent) has data where v3 is blank on some models.
+live_info() {
+  local d track v3="v3/motor_data/index_info?sn=$SN"
+  if API_UA="$APP_UA" QUIET=1 api GET "v5/scooter/motor_data/index_info?sn=$SN" \
+      && jq -e 'type == "object" and length > 0' >/dev/null <<<"$DATA"; then
+    d=$DATA
+    # v5 can leave the last trip empty
+    if jq -e '(.lastTrack.time // 0) == 0' >/dev/null <<<"$d" && QUIET=1 api GET "$v3"; then
+      track=$(jq -c '.lastTrack // empty' <<<"$DATA")
+      [ -n "$track" ] && d=$(jq --argjson t "$track" '.lastTrack = $t' <<<"$d")
+    fi
+    DATA=$d
+  else
+    api GET "$v3" || return 1
+  fi
+  drop_unused_slot
+}
+
 cmd_status() {
   need_sn || return 1
-  local d; api GET "v3/motor_data/index_info?sn=$SN" || return 1; d=$DATA
+  local d; live_info || return 1; d=$DATA
   show "Live status — ${SNAME:-$SN}" "$d" '
     ((.position // .postion) // {}) as $p | ($p.lng // $p.lon) as $lng |
     [ ["Online",               (.ss_online_sta | yn)],
@@ -362,7 +391,16 @@ cmd_status() {
 
 cmd_battery() {
   need_sn || return 1
-  local d; api GET "v3/motor_data/battery_info?sn=$SN" || return 1; d=$DATA
+  local d live; api GET "v3/motor_data/battery_info?sn=$SN" || return 1; d=$DATA
+  live_info || return 1; live=$DATA
+  # overlay live values on the v3 details, which keep cycles, temperature etc.
+  DATA=$(jq --argjson live "$live" "$JQH"'
+    . as $old | reduce (($live.batteries // {}) | to_entries[] | select(.value | type == "object")) as $c (.;
+      .batteries[$c.key] = (($old.batteries[$c.key] // {})
+        | if ($old | slot($c.key)) != "ok" then del(.temperature, .temperatureDesc, .chargedTimes) else . end)  # placeholders
+        + ($c.value | with_entries(select(.value != null and .value != ""))))
+    | . + ($live | {isCharging, estimatedMileage, centreCtrlBattery} | with_entries(select(.value != null and .value != "")))' <<<"$d")
+  drop_unused_slot; d=$DATA
   show "Battery details — ${SNAME:-$SN}" "$d" '
     [ ["Charging",           (.isCharging | yn)] ] + batrows + [
       ["Est. range",         liverange],

@@ -28,7 +28,7 @@ It comes in two versions with the same features:
 ## Example
 
 ```
-OpenNIU CLI v1.4  by kevoroid · https://kevoroid.github.io/
+OpenNIU CLI v1.5  by kevoroid · https://kevoroid.github.io/
 server=EU (Frankfurt)  scooter=My NQiX
 
 Live status — My NQiX
@@ -185,8 +185,8 @@ NIU_DEBUG=1 ./openniu_cli.sh trips
 2. **Requests:** every API call sends the token in a `token` HTTP header, for example:
    - `GET  /v5/scooter/list`: your scooters (falls back to `POST /motoinfo/list`)
    - `POST /motoinfo/list`: scooter details and features
-   - `GET  /v3/motor_data/index_info?sn=…`: live status
-   - `GET  /v3/motor_data/battery_info?sn=…`: battery details
+   - `GET  /v5/scooter/motor_data/index_info?sn=…`: live status, sent with an app-like User-Agent (falls back to `/v3/motor_data/index_info`, which also supplies the last trip if v5 has none)
+   - `GET  /v3/motor_data/battery_info?sn=…`: battery details, with charge, grade, ID and range taken from the live status
    - `POST /motoinfo/overallTally`: odometer
    - `POST /v5/track/list/v2`: trips (tries JSON, JSON with an app-like User-Agent, then form data, then the older `POST /v3/motor_data/track`)
 3. **Display:** responses are turned into aligned tables. Times are converted to your local time and units are added.
