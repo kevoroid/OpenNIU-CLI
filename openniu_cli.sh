@@ -30,7 +30,7 @@
 set -uo pipefail
 
 APP_ID="niu_ktdrr960"
-VERSION="1.5"
+VERSION="1.6"
 # App-like User-Agent used as a retry for endpoints that reject unknown clients (override: NIU_APP_UA)
 APP_UA="${NIU_APP_UA:-manager/4.10.4 (android; Pixel 7 14);lang=en-US;clientIdentifier=Overseas;timezone=Europe/Berlin;model=Pixel 7;deviceName=Pixel 7;ostype=android}"
 AUTHOR="kevoroid"
@@ -362,6 +362,18 @@ live_info() {
   drop_unused_slot
 }
 
+# merge_live V3_JSON LIVE_JSON: overlay live values on v3 battery data, which keeps cycles,
+# temperature, faults etc. Result in $DATA.
+merge_live() {
+  DATA=$(jq --argjson live "$2" "$JQH"'
+    . as $old | reduce (($live.batteries // {}) | to_entries[] | select(.value | type == "object")) as $c (.;
+      .batteries[$c.key] = (($old.batteries[$c.key] // {})
+        | if ($old | slot($c.key)) != "ok" then del(.temperature, .temperatureDesc, .chargedTimes) else . end)  # placeholders
+        + ($c.value | with_entries(select(.value != null and .value != ""))))
+    | . + ($live | {isCharging, estimatedMileage, centreCtrlBattery} | with_entries(select(.value != null and .value != "")))' <<<"$1")
+  drop_unused_slot
+}
+
 cmd_status() {
   need_sn || return 1
   local d; live_info || return 1; d=$DATA
@@ -393,14 +405,7 @@ cmd_battery() {
   need_sn || return 1
   local d live; api GET "v3/motor_data/battery_info?sn=$SN" || return 1; d=$DATA
   live_info || return 1; live=$DATA
-  # overlay live values on the v3 details, which keep cycles, temperature etc.
-  DATA=$(jq --argjson live "$live" "$JQH"'
-    . as $old | reduce (($live.batteries // {}) | to_entries[] | select(.value | type == "object")) as $c (.;
-      .batteries[$c.key] = (($old.batteries[$c.key] // {})
-        | if ($old | slot($c.key)) != "ok" then del(.temperature, .temperatureDesc, .chargedTimes) else . end)  # placeholders
-        + ($c.value | with_entries(select(.value != null and .value != ""))))
-    | . + ($live | {isCharging, estimatedMileage, centreCtrlBattery} | with_entries(select(.value != null and .value != "")))' <<<"$d")
-  drop_unused_slot; d=$DATA
+  merge_live "$d" "$live"; d=$DATA
   show "Battery details — ${SNAME:-$SN}" "$d" '
     [ ["Charging",           (.isCharging | yn)] ] + batrows + [
       ["Est. range",         liverange],
@@ -420,10 +425,12 @@ cmd_battery() {
 
 cmd_health() {
   need_sn || return 1
-  local d recs
+  local d live recs
   api GET "v3/motor_data/battery_info/health?sn=$SN" || return 1; d=$DATA
+  live_info || return 1; live=$DATA
+  merge_live "$d" "$live"; d=$DATA
   show "Battery health — ${SNAME:-$SN}" "$d" '
-    [ ["Dual battery", ((.isDoubleBattery // .batteries.isDoubleBattery) | yn)] ] +
+    [ ["Dual battery", ((if .isDoubleBattery != null then .isDoubleBattery else .batteries.isDoubleBattery end) | yn)] ] +
     [ (.batteries // {}) | to_entries[] | select(.value | type == "object")
       | select((.key == "compartmentB" and (.value | slotstate) == "nodata")) | ["[\(.key[-1:])] Slot", "empty (no battery installed)"] ] +
     [ (.batteries // {}) | to_entries[] | select(.value | type == "object")

@@ -39,7 +39,7 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
-__version__ = "1.5"
+__version__ = "1.6"
 __author__ = "kevoroid"
 __url__ = "https://kevoroid.github.io/"
 __copyright__ = "Copyright (c) 2026 kevoroid. All rights reserved."
@@ -529,7 +529,7 @@ def live_info(s):
 
 
 def merge_live(d, live):
-    """Overlay live values on the v3 battery details, which keep cycles, temperature etc."""
+    """Overlay live values on v3 battery data, which keeps cycles, temperature, faults etc."""
     bats = dict(get(d, "batteries") or {})
     for comp, now in (get(live, "batteries") or {}).items():
         if not isinstance(now, dict):
@@ -613,6 +613,8 @@ def cmd_health(s):
     if not need_sn(s):
         return
     d = s.api("GET", f"v3/motor_data/battery_info/health?sn={sn_q(s)}")
+    d = merge_live(d, live_info(s))
+    drop_unused_slot(s, d)
     bats = get(d, "batteries") or {}
     rows = [("Dual battery", yn(first(d, "isDoubleBattery", "batteries.isDoubleBattery")))]
     records = []
